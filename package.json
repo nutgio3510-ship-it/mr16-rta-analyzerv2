@@ -1,0 +1,8 @@
+{
+  "name": "mr16-rta-analyzer",
+  "version": "2.0.0",
+  "private": true,
+  "description": "31-Band RTA Analyzer, Feedback Detector, SPL Meter & Midas MR16 EQ Guide (offline)",
+  "dependencies": { "@capacitor/core": "^6.1.2" },
+  "devDependencies": { "@capacitor/android": "^6.1.2", "@capacitor/cli": "^6.1.2" }
+}

@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PRO RTA Analyzer & Midas MR16 EQ</title>
+<style>
+:root{--bg:#090d16;--p:#111827;--c:#0c1220;--bd:#25324a;--t:#e2e8f0;--m:#94a3b8;--cy:#22d3ee;--g:#34d399;--r:#fb7185;--a:#fbbf24;--bl:#60a5fa}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--t);font:14px system-ui,"Noto Sans Thai",Sarabun,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:1200px;margin:auto;padding:12px;display:grid;gap:12px}
+.p{background:var(--p);border:1px solid var(--bd);border-radius:14px;padding:12px}
+h1{font-size:16px}h2{font-size:13px;color:var(--m);margin-bottom:8px}
+button,select,input{font:inherit;color:var(--t);background:#1e293b;border:1px solid #334155;border-radius:10px;padding:8px 11px;min-height:40px}
+button{cursor:pointer}button:active{transform:scale(.97)}button:disabled{opacity:.4}
+.on{background:#1d4ed8;border-color:#3b82f6}.rec{background:#7f1d1d;border-color:#f43f5e}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.sp{justify-content:space-between}
+.g{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.mono{font-family:ui-monospace,Menlo,monospace}.sm{font-size:12px;color:var(--m)}
+#cv{width:100%;height:320px;display:block;background:#060910;border-radius:10px;touch-action:none}
+.card{background:var(--c);border:1px solid #1e293b;border-radius:10px;padding:10px}
+.pos{color:var(--g)}.neg{color:var(--r)}.sub{color:var(--m)}
+#geq{display:flex;gap:3px;overflow-x:auto;height:190px;padding:6px;background:#080c14;border-radius:10px}
+.gc{min-width:22px;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:space-between;font:9px ui-monospace,monospace}
+.gt{position:relative;width:8px;flex:1;margin:4px 0;background:#0f172a;border-radius:9px}
+.gt i{position:absolute;left:0;right:0;border-radius:9px}.gt b{position:absolute;top:50%;left:-3px;right:-3px;height:1px;background:#475569}
+#toast{position:fixed;top:calc(env(safe-area-inset-top) + 10px);left:50%;transform:translateX(-50%);z-index:9;background:#0f172acc;border:1px solid var(--cy);border-radius:10px;padding:9px 14px;opacity:0;transition:.25s;pointer-events:none;max-width:92vw}
+#toast.s{opacity:1}
+.hid{display:none}
+ul{list-style:none;display:grid;gap:7px;font-size:13px;line-height:1.5}
+</style>
+</head>
+<body>
+<div id="toast" role="status"></div>
+<main>
+<div class="p row sp">
+  <div><h1>PRO RTA ANALYZER <span class="sm mono">MIDAS MR16 • OFFLINE</span></h1><div class="sm">วิเคราะห์ 31-Band RTA และแนะนำค่า EQ</div></div>
+  <div class="row">
+    <label class="row" style="cursor:pointer;background:#0891b2;border-radius:10px;padding:0 12px;min-height:40px">📂 เปิดไฟล์<input id="file" type="file" accept="audio/*,video/*" class="hid"></label>
+    <button id="mic">🎤 ไมค์ RTA</button><button id="demo">⚡ เสียงทดสอบ</button><button id="zip">⬇ ZIP สำหรับ GitHub/APK</button>
+  </div>
+</div>
+
+<section class="p">
+  <div class="row sp"><h2>แหล่งสัญญาณ</h2><span id="src" class="sm mono">NO SIGNAL</span></div>
+  <video id="media" playsinline style="width:100%;max-height:220px;background:#000;border-radius:10px" class="hid"></video>
+  <p id="fname" class="sm" style="margin:6px 0">เลือกไฟล์เสียง/วิดีโอ หรือใช้ไมค์ / เสียงทดสอบ</p>
+  <div class="row"><span id="ct" class="sm mono">00:00</span><input id="seek" type="range" min="0" max="100" value="0" step=".1" disabled style="flex:1;padding:0"><span id="dt" class="sm mono">00:00</span></div>
+  <div class="row" style="margin-top:8px">
+    <button id="pp" disabled>▶ / ⏸</button><button id="stop" disabled>⏹</button><button id="loop">🔁 วนซ้ำ</button>
+    <button id="eq">ฟังผ่าน EQ: <b id="eqs">BYPASS</b></button>
+  </div>
+</section>
+
+<section class="p">
+  <h2>แนวเสียงเป้าหมาย</h2><div id="prof" class="row"></div><p id="pdesc" class="sm" style="margin:8px 0"></p>
+  <div class="row">
+    <select id="micmode"><option value="flat">ไมค์ RTA แท้ / ไฟล์เพลง</option><option value="dji">DJI Mic 2 (จำกัดบูสต์ &lt;50Hz)</option><option value="phone">ไมค์มือถือ (จำกัดบูสต์ &lt;80Hz)</option></select>
+    <select id="smooth"><option value=".65">Fast</option><option value=".82" selected>Medium</option><option value=".92">Slow</option></select>
+    <button id="reset">รีเซ็ตค่าเฉลี่ย</button><button id="analyze" class="on">🎛 วิเคราะห์ EQ บน MR16</button>
+  </div>
+</section>
+
+<section class="p">
+  <div class="row sp"><h2>31-Band 1/3 Octave RTA (วัดก่อน EQ)</h2><span id="peak" class="sm mono">Peak: --</span></div>
+  <canvas id="cv"></canvas>
+  <div class="sm" style="margin-top:6px"><span style="color:#38bdf8">▬</span> Peak &nbsp;<span style="color:#f59e0b">▬</span> AVG &nbsp;<span style="color:#10b981">┅</span> Target</div>
+  <div id="zones" class="g" style="margin-top:8px"></div>
+</section>
+
+<section class="p">
+  <div class="row sp"><h2>SPL Meter & สอบเทียบ</h2><span id="splu" class="sm mono"></span></div>
+  <div class="g"><div class="card"><div class="sm">ตอนนี้</div><div id="splv" class="mono" style="font-size:30px;color:var(--cy)">--</div></div>
+   <div class="card"><div class="sm">Leq (เฉลี่ยพลังงาน)</div><div id="splq" class="mono" style="font-size:22px">--</div></div>
+   <div class="card"><div class="sm">Max</div><div id="splm" class="mono" style="font-size:22px">--</div></div></div>
+  <div class="row" style="margin-top:8px">
+   <select id="splw"><option value="A">A-weighted</option><option value="Z">Z (flat)</option></select>
+   <input id="splref" type="number" value="85" min="40" max="130" style="width:80px" aria-label="ค่าอ้างอิง dB"><button id="splcal">สอบเทียบ</button>
+   <button id="splrst">รีเซ็ต Leq/Max</button>
+   <label class="sm row">เตือนเมื่อเกิน <input id="spllim" type="number" value="95" min="60" max="130" style="width:70px"> dB</label></div>
+  <p class="sm" style="margin-top:6px;line-height:1.55">วิธีสอบเทียบ: วางไมค์ข้างเครื่องวัด SPL อ้างอิง เปิด Pink Noise ผ่านระบบ อ่านค่าจากเครื่องวัด ใส่ในช่อง แล้วกด "สอบเทียบ" (เลือก A/Z ให้ตรงกับเครื่องอ้างอิง) หลังสอบเทียบห้ามเปลี่ยนเกนไมค์/ระดับมือถือ และต้องสอบเทียบแยกตามไมค์แต่ละตัว ค่าที่ได้เป็นค่าประมาณ ไม่ใช่เครื่องมือวัดตามมาตรฐาน</p>
+</section>
+
+<section class="p">
+  <div class="row sp"><h2>ตัวจับไมค์หอน (Feedback Detector)</h2><div class="row"><select id="fbsens"><option value="10">ไวมาก</option><option value="14">ปกติ</option><option value="18">ไม่ไว</option></select><button id="fbclr">ล้างรายการ</button></div></div>
+  <ul id="fbl"></ul>
+  <p class="sm" style="margin-top:6px">จับยอดความถี่แคบที่เด่นและค้างต่อเนื่องในช่วง 100Hz-10kHz เส้นสีแดงบนกราฟคือจุดที่หอนอยู่ ใช้ค่า Notch ที่แนะนำกับ PEQ ของช่อง/บัสที่เกี่ยวข้อง เริ่มจากตัวที่ขึ้นก่อนและตัดทีละน้อย</p>
+</section>
+
+<section class="p">
+  <div class="row sp"><h2 id="sum">กดเล่นเสียงหรือเปิดไมค์ 5-10 วินาที แล้วกดวิเคราะห์</h2>
+    <div class="row"><button class="tab on" data-t="t6">Main LR 6-Band</button><button class="tab" data-t="t4">Channel 4-Band</button><button class="tab" data-t="tg">GEQ 31</button><button class="tab" data-t="td">Delay</button></div></div>
+  <div id="t6" class="tp g" style="margin-top:10px"></div>
+  <div id="t4" class="tp hid" style="margin-top:10px"><div id="hpf" class="card mono" style="margin-bottom:8px"></div><div id="q4" class="g"></div></div>
+  <div id="tg" class="tp hid" style="margin-top:10px"><button id="copy" style="margin-bottom:8px">คัดลอกค่า EQ</button><div id="geq"></div></div>
+  <div id="td" class="tp hid g" style="margin-top:10px">
+    <div class="card"><div class="g"><label class="sm">ระยะ (เมตร)<input id="dist" type="number" step=".1" min="0" max="200" value="5" style="width:100%"></label><label class="sm">อุณหภูมิ (°C)<input id="temp" type="number" step="1" min="-10" max="55" value="28" style="width:100%"></label></div>
+      <div class="mono" style="font-size:26px;color:var(--cy);margin-top:8px" id="dms">14.4 ms</div><div class="sm mono" id="dsp"></div></div>
+    <div class="card sm" style="line-height:1.6">ตั้งค่าที่หน้า Output Delay ของ Bus ตู้เสริม เพื่อให้เสียงถึงพร้อมตู้ Main<br>จูนเฟสซับ: ลอง Polarity (Ø) หรือขยับ Delay ทีละ 0.5-1 ms ดูย่าน 80-100Hz ที่พุ่งสูงสุด</div></div>
+  <ul id="diag" class="p" style="margin-top:10px;background:var(--c)"></ul>
+</section>
+</main>
+
+<script>
+'use strict';
+const $=id=>document.getElementById(id),clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),r5=v=>Math.round(v*2)/2;
+const B=[20,25,31.5,40,50,63,80,100,125,160,200,250,315,400,500,630,800,1000,1250,1600,2000,2500,3150,4000,5000,6300,8000,10000,12500,16000,20000];
+const L=B.map(f=>f>=1000?f/1000+'k':''+f);
+const fmt=h=>h>=1000?(h/1000)+' kHz':h+' Hz';
+const fq=f=>f>=1000?(f/1000).toFixed(2)+' kHz':Math.round(f)+' Hz';
+const Z=[
+ {n:'Sub-Bass',i:[0,1,2,3,4],c:'#a855f7',f:50,t:'LShv',q:1},
+ {n:'Bass / Punch',i:[5,6,7,8,9],c:'#3b82f6',f:100,t:'PEQ',q:1.4},
+ {n:'Low-Mid / Mud',i:[10,11,12,13,14],c:'#06b6d4',f:315,t:'PEQ',q:2.2},
+ {n:'Mid / Body',i:[15,16,17,18,19],c:'#10b981',f:1000,t:'PEQ',q:1.8},
+ {n:'Presence',i:[20,21,22,23,24],c:'#f59e0b',f:3150,t:'PEQ',q:1.6},
+ {n:'Air',i:[25,26,27,28,29,30],c:'#f43f5e',f:10000,t:'HShv',q:.9}];
+const P={
+ flat:{n:'Flat',d:'เที่ยงตรง สมดุลทุกย่าน ใช้เช็กระบบเบื้องต้น',h:30,c:[-4,-2,-1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-.5,-1,-1.5,-2.5,-4],tips:['ตั้ง HPF ที่ 30Hz บน Main LR กันซับทำงานหนักเกินไป']},
+ live:{n:'Live Band',d:'เบส/กระเดื่องกระชับ คัทอู้ 250-400Hz ดันร้อง/กีตาร์',h:35,c:[-4,-1,1,2.5,3,3.5,3,2,.5,-.5,-1.5,-2.5,-2.5,-1.5,-.5,0,0,.5,1,1.5,2,2.5,2.5,2,1.5,1,.5,0,-1,-2,-3.5],tips:['ลด 250-315Hz ราว 2-3 dB ให้วงสะอาดขึ้น','เพิ่ม 63-80Hz เล็กน้อยให้กระเดื่องมี Punch']},
+ morlam:{n:'ลูกทุ่ง/หมอลำ',d:'ซับแน่น 50-80Hz เคลียร์กลางต่ำ เปิดพิณ แคน ฉิ่ง แฉ',h:32,c:[-3,0,2.5,4,5,5,4,2,0,-1.5,-2.5,-3.5,-3,-2,-1,0,.5,1,1.5,2,2.5,3,3.5,3.5,3,2.5,2,1.5,.5,-1,-3],tips:['50-63Hz คือหัวใจเบสลูกโต อย่าดันเกิน +5 dB','คัท 250-400Hz เปิดที่ให้เบสกับเสียงร้อง','ระวังไมค์หอนที่ 2.5-4kHz เมื่อเพิ่มย่านแหลม']},
+ edm:{n:'EDM',d:'ซับลึก 35-63Hz กลางนุ่ม ปลายแหลมระยิบ',h:28,c:[-1,1.5,3.5,5,5.5,4.5,3,1.5,0,-1,-2,-2.5,-2,-1.5,-1,-.5,-.5,0,0,.5,1,1.5,1.5,2,2.5,3,3.5,3.5,2.5,1,-1.5],tips:['Sub 40-50Hz ให้ลึก ระวัง 125-250Hz บวม','High Shelf 10kHz +2~+3 dB เพิ่มมิติ']},
+ vocal:{n:'Vocal/พูด',d:'HPF 80-100Hz เน้นถ้อยคำ 2-4kHz ลดโอกาสไมค์หอน',h:90,c:[-12,-10,-8,-6,-4,-2,-1,0,.5,0,-1,-2,-2,-1.5,-.5,0,.5,1,1.5,2,2.5,2.5,2,1.5,1,1,.5,0,-1,-2,-4],tips:['เปิด HPF 80-100Hz บนช่องไมค์','เสียงขึ้นจมูกให้ลด 800Hz-1kHz 2-3 dB']},
+ warm:{n:'Warm/ร้านอาหาร',d:'เบสอุ่น กลางแหลมไม่จัดจ้าน นั่งคุยสบายหู',h:35,c:[-3,-1,1,2,2.5,2.5,2,1.5,1,.5,0,-.5,-.5,0,0,0,0,-.5,-.5,-1,-1.5,-2,-2,-1.5,-1,-.5,0,0,-.5,-1.5,-3],tips:['ลด 2-4kHz ราว 1.5-2.5 dB ให้ลูกค้าไม่ล้าหู','เสริม 63-125Hz ให้เต็มอิ่มแม้เปิดเบา']}
+};
+const S={ctx:null,an:null,bus:null,mon:null,flt:[],mediaNode:null,node:null,cleanup:null,type:'none',playing:false,eqOn:false,
+ prof:'warm',mic:'flat',smooth:.82,band:new Float32Array(31).fill(-90),peak:new Float32Array(31).fill(-90),hold:new Float32Array(31),
+ avg:new Float32Array(31).fill(-90),n:0,spl:{off:0,cal:false,w:'A',lim:95,max:-200,ls:0,ln:0},fbs:14,fbAct:[],fbLog:{},fbc:null,wA:null,peq6:[],peq4:[],geq:new Array(31).fill(0),hpf:35,live:false,hover:-1,url:null,wake:null};
+let fft=null;
+const toast=(m,ms=2800)=>{const t=$('toast');t.textContent=m;t.classList.add('s');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('s'),ms)};
+const ft=s=>{s=isFinite(s)?s:0;return String(Math.floor(s/60)).padStart(2,'0')+':'+String(Math.floor(s%60)).padStart(2,'0')};
+const save=()=>{try{localStorage.setItem('rta',JSON.stringify({prof:S.prof,mic:S.mic,smooth:S.smooth,d:$('dist').value,t:$('temp').value,off:S.spl.off,cal:S.spl.cal,w:S.spl.w,lim:S.spl.lim,fs:S.fbs}))}catch(e){}};
+const load=()=>{try{const o=JSON.parse(localStorage.getItem('rta')||'{}');if(P[o.prof])S.prof=o.prof;if(['flat','dji','phone'].includes(o.mic))S.mic=o.mic;if(o.smooth>=.5&&o.smooth<1)S.smooth=+o.smooth;if(o.d)$('dist').value=o.d;if(o.t)$('temp').value=o.t;if(isFinite(o.off)&&o.off!==null){S.spl.off=+o.off;S.spl.cal=!!o.cal}if(o.w==='Z')S.spl.w='Z';if(o.lim>=60&&o.lim<=130)S.spl.lim=+o.lim;if([10,14,18].includes(o.fs))S.fbs=o.fs}catch(e){}};
+
+/* ---- Audio graph: source → bus → [analyser tap (pre-EQ)] and bus → EQ → monitor → out ---- */
+function initAudio(){
+ if(!S.ctx){
+  const AC=window.AudioContext||window.webkitAudioContext;if(!AC)throw new Error('noaudio');
+  S.ctx=new AC();S.an=S.ctx.createAnalyser();S.an.fftSize=8192;S.an.smoothingTimeConstant=S.smooth;S.an.minDecibels=-100;S.an.maxDecibels=-10;
+  fft=new Float32Array(S.an.frequencyBinCount);
+  {const nb=fft.length,fw=S.ctx.sampleRate/(nb*2);S.fbc=new Uint8Array(nb);S.wA=new Float32Array(nb);
+   for(let j=1;j<nb;j++){const f2=Math.pow(j*fw,2),ra=148693636*f2*f2/((f2+424.36)*Math.sqrt((f2+11599.29)*(f2+544496.41))*(f2+148693636));S.wA[j]=ra*ra}}
+  S.bus=S.ctx.createGain();S.mon=S.ctx.createGain();
+  S.flt=Z.map(z=>{const f=S.ctx.createBiquadFilter();f.type=z.t==='LShv'?'lowshelf':z.t==='HShv'?'highshelf':'peaking';f.frequency.value=z.f;f.Q.value=z.q;f.gain.value=0;return f});
+  S.bus.connect(S.an);S.bus.connect(S.flt[0]);
+  S.flt.forEach((f,i)=>i<5&&f.connect(S.flt[i+1]));S.flt[5].connect(S.mon);S.mon.connect(S.ctx.destination);
+ }
+ if(S.ctx.state==='suspended')S.ctx.resume();
+}
+function stopSource(){
+ if(S.cleanup){try{S.cleanup()}catch(e){}S.cleanup=null}
+ if(S.node){try{S.node.disconnect()}catch(e){}S.node=null}
+ const m=$('media');if(!m.paused)m.pause();
+ releaseWake();S.playing=false;S.mon&&(S.mon.gain.value=1);
+ ['mic','demo'].forEach(i=>$(i).classList.remove('rec'));
+}
+function setSrc(type,label,badge){S.type=type;S.playing=true;resetAvg();$('src').textContent=badge;$('fname').textContent=label;requestWake()}
+async function requestWake(){try{if('wakeLock' in navigator)S.wake=await navigator.wakeLock.request('screen')}catch(e){}}
+function releaseWake(){try{S.wake&&S.wake.release()}catch(e){}S.wake=null}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.playing&&!S.wake)requestWake()});
+
+function loadFile(f){
+ if(!f)return;
+ const vid=f.type.startsWith('video/');if(!vid&&!f.type.startsWith('audio/')){toast('กรุณาเลือกไฟล์เสียงหรือวิดีโอ');return}
+ try{
+  initAudio();stopSource();const m=$('media');
+  if(S.url)URL.revokeObjectURL(S.url);S.url=URL.createObjectURL(f);m.src=S.url;
+  if(!S.mediaNode)S.mediaNode=S.ctx.createMediaElementSource(m);
+  S.mediaNode.connect(S.bus);S.node=S.mediaNode;
+  m.classList.toggle('hid',!vid);
+  ['pp','stop','seek'].forEach(i=>$(i).disabled=false);
+  setSrc('file',f.name,vid?'VIDEO FILE':'AUDIO FILE');
+  m.play().then(()=>{S.playing=true;toast('กำลังเล่น: '+f.name)}).catch(()=>{S.playing=false;toast('โหลดแล้ว กด ▶ เพื่อเริ่ม')});
+ }catch(e){toast('เปิดไฟล์นี้ไม่ได้')}
+}
+async function toggleMic(){
+ if(S.type==='mic'){stopSource();S.type='none';$('src').textContent='NO SIGNAL';toast('ปิดไมค์แล้ว');return}
+ try{
+  initAudio();stopSource();
+  const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+  const n=S.ctx.createMediaStreamSource(st);n.connect(S.bus);S.mon.gain.value=0; // ปิดเสียงออกลำโพง กันหอน
+  S.node=n;S.cleanup=()=>st.getTracks().forEach(t=>t.stop());
+  st.getTracks().forEach(t=>t.onended=()=>{if(S.type==='mic'){stopSource();S.type='none';$('src').textContent='NO SIGNAL';toast('ไมค์หลุดการเชื่อมต่อ')}});
+  $('mic').classList.add('rec');setSrc('mic','รับสัญญาณสดจากไมค์ (ปิดเสียงออกลำโพงกันหอน)','LIVE MIC');
+  $('media').classList.add('hid');toast('เปิดโหมด Live Mic RTA');
+ }catch(e){
+  const n=e&&e.name;toast(n==='NotAllowedError'?'ไม่ได้รับสิทธิ์ไมค์ กรุณาอนุญาตในการตั้งค่า':n==='NotFoundError'?'ไม่พบไมโครโฟน':'เปิดไมค์ไม่สำเร็จ')
+ }
+}
+function toggleDemo(){
+ if(S.type==='demo'){stopSource();S.type='none';$('src').textContent='NO SIGNAL';return}
+ try{
+  initAudio();stopSource();
+  const sr=S.ctx.sampleRate,len=sr*4,buf=S.ctx.createBuffer(1,len,sr),o=buf.getChannelData(0);
+  let a=0,b=0,c=0,d=0,e=0,f=0,g=0;
+  for(let i=0;i<len;i++){const w=Math.random()*2-1;
+   a=.99886*a+w*.0555179;b=.99332*b+w*.0750759;c=.969*c+w*.153852;d=.8665*d+w*.3104856;e=.55*e+w*.5329522;f=-.7616*f-w*.016898;
+   o[i]=(a+b+c+d+e+f+g+w*.5362)*.05;g=w*.115926}
+  const src=S.ctx.createBufferSource();src.buffer=buf;src.loop=true;
+  const mud=S.ctx.createBiquadFilter();mud.type='peaking';mud.frequency.value=280;mud.Q.value=1.8;mud.gain.value=5.5;
+  const dull=S.ctx.createBiquadFilter();dull.type='highshelf';dull.frequency.value=6000;dull.gain.value=-4;
+  const gn=S.ctx.createGain();gn.gain.value=.65;
+  src.connect(mud);mud.connect(dull);dull.connect(gn);gn.connect(S.bus);src.start();
+  S.node=gn;S.cleanup=()=>{src.stop();src.disconnect();mud.disconnect();dull.disconnect()};
+  $('demo').classList.add('rec');setSrc('demo','Pink Noise ทดสอบ (จำลองห้องที่ยังไม่จูน)','TEST SIGNAL');
+  $('media').classList.add('hid');toast('เริ่มเสียงทดสอบ ลองกด "วิเคราะห์ EQ"');
+ }catch(e){toast('สร้างเสียงทดสอบไม่สำเร็จ')}
+}
+function resetAvg(){S.band.fill(-90);S.peak.fill(-90);S.avg.fill(-90);S.n=0;S.live=false;S.fbc&&S.fbc.fill(0);S.fbAct=[];S.fbLog={};const p=S.spl;p.raw=undefined;p.max=-200;p.ls=0;p.ln=0}
+
+/* ---- RTA math ---- */
+function meter(){
+ const n=fft.length,fw=S.ctx.sampleRate/(n*2),sp=S.spl;let z=0,a=0;
+ for(let j=1;j<n;j++){const v=fft[j];if(v>-120){const p=Math.pow(10,v/10);z+=p;a+=p*S.wA[j]}}
+ const raw=10*Math.log10((sp.w==='A'?a:z)||1e-12);
+ sp.raw=sp.raw===undefined?raw:sp.raw*.9+raw*.1;
+ const v=raw+sp.off;sp.v=v;if(v>sp.max)sp.max=v;sp.ls+=Math.pow(10,v/10);sp.ln++;
+ // Feedback: ยอดแคบที่เด่นเหนือบริเวณรอบข้างและค้างต่อเนื่อง
+ const lo=Math.max(20,Math.ceil(100/fw)),hi=Math.min(n-20,Math.floor(10000/fw)),c=S.fbc,pk=[];
+ for(let j=lo;j<=hi;j++){
+  const x=fft[j];let q=false;
+  if(x>-75&&x>=fft[j-1]&&x>=fft[j+1]){let s=0;for(let k=4;k<=16;k++)s+=fft[j-k]+fft[j+k];q=x-s/26>=S.fbs}
+  if(q){if(c[j]<250)c[j]++}else if(c[j]>0)c[j]=Math.max(0,c[j]-2);
+  if(c[j]>=14){const l=pk[pk.length-1];if(l&&j-l.j<=2){if(x>l.v){l.j=j;l.v=x}}else pk.push({j,v:x})}
+ }
+ const now=performance.now();
+ S.fbAct=pk.map(p=>{const a=fft[p.j-1],b=p.v,d=fft[p.j+1],den=a-2*b+d,f=(p.j+(den?.5*(a-d)/den:0))*fw;
+  let s=0;for(let k=4;k<=16;k++)s+=fft[p.j-k]+fft[p.j+k];
+  const key=Math.round(12*Math.log2(f/100));let e=S.fbLog[key];
+  if(!e){e=S.fbLog[key]={};toast('⚠ พบไมค์หอนที่ '+fq(f),4000)}
+  e.f=f;e.db=b;e.prom=b-s/26;e.t=now;return e}).sort((x,y)=>y.db-x.db).slice(0,4);
+}
+function uiTick(){
+ const sp=S.spl,v=S.playing&&S.an?sp.v:null,leq=sp.ln?10*Math.log10(sp.ls/sp.ln):null;
+ const t=x=>x==null||!isFinite(x)||x<-150?'--':x.toFixed(1);
+ const el=$('splv');el.textContent=t(v);el.style.color=v!=null&&sp.cal&&v>=sp.lim?'var(--r)':'var(--cy)';
+ $('splq').textContent=t(leq);$('splm').textContent=t(sp.max);
+ $('splu').textContent=sp.cal?'dB'+sp.w+' SPL (สอบเทียบแล้ว)':'dBFS (ยังไม่สอบเทียบ)';
+ const now=performance.now();let h='';
+ for(const k in S.fbLog){const e=S.fbLog[k];if(now-e.t>20000){delete S.fbLog[k];continue}
+  const g=e.prom>=25?-6:e.prom>=18?-4:-3,on=now-e.t<400;
+  h+=`<li style="${on?'color:var(--r)':''}"><b>${on?'🔴':'⚪'} ${fq(e.f)}</b> <span class="sm">${on?'กำลังหอน':Math.round((now-e.t)/1000)+' วิที่แล้ว'} • เด่น +${e.prom.toFixed(0)} dB</span><br>→ PEQ Notch ${fq(e.f)} • Q 8 • ${g} dB</li>`}
+ $('fbl').innerHTML=h||'<li class="sub">ยังไม่พบเสียงหอน (เปิดไมค์ RTA แล้วค่อยๆ เพิ่มเกนหน้างาน)</li>';
+}
+function compute(){
+ if(!S.an||!S.playing){for(let i=0;i<31;i++){S.band[i]=Math.max(-90,S.band[i]-1.5);S.hold[i]>0?S.hold[i]--:S.peak[i]=Math.max(-90,S.peak[i]-.6)}return}
+ S.an.getFloatFrequencyData(fft);meter();
+ const bins=S.an.frequencyBinCount,fb=S.ctx.sampleRate/(bins*2),k=Math.pow(2,1/6);let mx=-90,mi=-1,ok=false;
+ for(let i=0;i<31;i++){
+  const lo=clamp(Math.floor(B[i]/k/fb),1,bins-1),hi=clamp(Math.ceil(B[i]*k/fb),lo,bins-1);let s=0,c=0;
+  for(let j=lo;j<=hi;j++){const v=fft[j];if(isFinite(v)&&v>-120){s+=Math.pow(10,v/10);c++}}
+  const db=clamp((c?10*Math.log10(s/c):-90)+Math.log2(B[i]/1000)*3+16,-90,0);
+  S.band[i]=db;
+  if(db>=S.peak[i]){S.peak[i]=db;S.hold[i]=45}else if(S.hold[i]>0)S.hold[i]--;else S.peak[i]=Math.max(db,S.peak[i]-.35);
+  if(db>-78){ok=true;S.avg[i]=S.n===0?db:S.avg[i]*(1-Math.max(.015,1/(S.n+1)))+db*Math.max(.015,1/(S.n+1))}
+  if(db>mx){mx=db;mi=i}
+ }
+ if(ok&&mx>-75){S.n++;$('peak').textContent=`Peak: ${L[mi]} Hz (${mx.toFixed(1)} dB)`}
+}
+const cv=$('cv'),g2=cv.getContext('2d');
+function resize(){const r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1;cv.width=r.width*d;cv.height=r.height*d;g2.setTransform(d,0,0,d,0,0)}
+function meanAvg(){let s=0;for(let i=4;i<=26;i++)s+=S.avg[i];return s/23}
+function draw(){
+ const w=cv.clientWidth,h=cv.clientHeight;if(!w||!h)return;
+ const pl=34,pr=8,pt=10,pb=24,pw=w-pl-pr,ph=h-pt-pb,Y=d=>pt+ph*(1-(clamp(d,-80,0)+80)/80);
+ g2.fillStyle='#060910';g2.fillRect(0,0,w,h);g2.font='10px monospace';g2.textAlign='right';g2.textBaseline='middle';
+ for(let d=0;d>=-80;d-=10){g2.strokeStyle='rgba(51,65,85,.4)';g2.beginPath();g2.moveTo(pl,Y(d));g2.lineTo(w-pr,Y(d));g2.stroke();g2.fillStyle='#64748b';g2.fillText(d,pl-5,Y(d))}
+ const sw=pw/31,bw=Math.max(3,sw*.72),gr=g2.createLinearGradient(0,pt,0,pt+ph);
+ gr.addColorStop(0,'#f43f5e');gr.addColorStop(.22,'#f59e0b');gr.addColorStop(.55,'#06b6d4');gr.addColorStop(1,'#1e3a8a');
+ g2.textAlign='center';g2.textBaseline='top';
+ for(let i=0;i<31;i++){
+  const cx=pl+i*sw+sw/2,x=cx-bw/2;
+  if(i===S.hover){g2.fillStyle='rgba(6,182,212,.15)';g2.fillRect(pl+i*sw,pt,sw,ph)}
+  const by=Y(S.band[i]);g2.fillStyle=gr;g2.fillRect(x,by,bw,pt+ph-by);
+  if(S.peak[i]>-79){g2.fillStyle='#38bdf8';g2.fillRect(x,Y(S.peak[i])-2,bw,2.5)}
+  if(w>600||i%2===0){g2.fillStyle=i===S.hover?'#22d3ee':'#94a3b8';g2.font=(w<460?8:9.5)+'px monospace';g2.fillText(L[i],cx,pt+ph+6)}
+ }
+ const line=(fn,col,dash)=>{g2.save();g2.strokeStyle=col;g2.lineWidth=2.2;g2.setLineDash(dash);g2.beginPath();for(let i=0;i<31;i++){const x=pl+i*sw+sw/2;i?g2.lineTo(x,Y(fn(i))):g2.moveTo(x,Y(fn(i)))}g2.stroke();g2.restore()};
+ const ma=S.n>10?clamp(meanAvg(),-60,-15):-35;
+ if(S.n>5)line(i=>S.avg[i],'#f59e0b',[]);
+ line(i=>ma+P[S.prof].c[i],'#10b981',[6,4]);
+ S.fbAct.forEach(e=>{const x=clamp(pl+(Math.log2(e.f/20)*3+.5)*sw,pl,w-pr);g2.fillStyle='#f43f5e';g2.fillRect(x-1,pt,2,ph);g2.beginPath();g2.moveTo(x-5,pt);g2.lineTo(x+5,pt);g2.lineTo(x,pt+8);g2.fill()});
+ if(S.hover>=0){const i=S.hover;g2.fillStyle='rgba(15,23,42,.95)';g2.fillRect(Math.min(w-118,pl+i*sw),pt+2,114,44);g2.fillStyle='#e2e8f0';g2.textAlign='left';g2.font='11px monospace';
+  g2.fillText(`${L[i]} Hz  Live ${S.band[i]<=-85?'-∞':S.band[i].toFixed(1)}`,Math.min(w-114,pl+i*sw+4),pt+6);
+  g2.fillText(`AVG ${S.n>5?S.avg[i].toFixed(1):'--'}  EQ ${S.geq[i]>0?'+':''}${S.geq[i]}`,Math.min(w-114,pl+i*sw+4),pt+24)}
+}
+let fr=0;
+function loop(){
+ compute();draw();
+ if(++fr%6===0)uiTick(),Z.forEach((z,i)=>{const a=z.i.reduce((s,j)=>s+S.band[j],0)/z.i.length;const e=$('z'+i);if(e)e.textContent=a<=-85?'-∞':a.toFixed(1)+' dB';const b=$('zb'+i);if(b)b.style.width=clamp((a+80)/.8,0,100)+'%'});
+ if(S.type==='file'&&!$('media').paused!==S.playing){S.playing=!$('media').paused}
+ requestAnimationFrame(loop);
+}
+
+/* ---- MR16 recommendation engine ---- */
+function recalc(useLive){
+ const p=P[S.prof],geq=new Array(31).fill(0),sub=$('sum');
+ if(useLive&&S.n>90){
+  const m=meanAvg();
+  for(let i=0;i<31;i++){
+   let g=r5(clamp(((m+p.c[i])-S.avg[i])*.75,-9,6));
+   if(g>0&&((S.mic==='dji'&&B[i]<50)||(S.mic==='phone'&&B[i]<80)))g=Math.min(g,Math.max(0,r5(p.c[i]*.4)));
+   geq[i]=g;
+  }
+  S.live=true;sub.innerHTML=`<span class="pos">✓ วิเคราะห์จากเสียงจริง</span> เทียบแนว ${p.n}`;
+ }else{
+  for(let i=0;i<31;i++)geq[i]=r5(clamp(p.c[i],-9,6));
+  S.live=false;sub.textContent='ค่าตั้งต้นสำหรับ '+p.n+' • เปิดเสียง/ไมค์ แล้วกดวิเคราะห์';
+ }
+ S.geq=geq;S.hpf=p.h;
+ S.peq6=Z.map((z,k)=>{let sum=0,dom=z.i[z.i.length>>1],mxa=0;z.i.forEach(j=>{sum+=geq[j];if(Math.abs(geq[j])>mxa){mxa=Math.abs(geq[j]);dom=j}});
+  const gain=clamp(r5(sum/z.i.length),-8,6);return{num:k+1,name:z.n,c:z.c,t:z.t,f:useLive&&S.live&&z.t==='PEQ'?B[dom]:z.f,gain,q:gain<-1.5?+(z.q+.8).toFixed(1):z.q}});
+ const a=S.peq6;
+ S.peq4=[{l:'LOW',t:'LShv',f:a[1].f,gain:r5((a[0].gain+a[1].gain)/2),q:1,c:'#3b82f6'},{l:'LO-MID',t:'PEQ',f:a[2].f,gain:a[2].gain,q:a[2].q,c:'#06b6d4'},
+  {l:'HI-MID',t:'PEQ',f:a[4].f,gain:a[4].gain,q:a[4].q,c:'#f59e0b'},{l:'HIGH',t:'HShv',f:a[5].f,gain:a[5].gain,q:.9,c:'#f43f5e'}];
+ applyEQ();render();
+}
+function applyEQ(){
+ if(!S.ctx)return;const t=S.ctx.currentTime;
+ S.peq6.forEach((b,i)=>{const f=S.flt[i];f.frequency.setTargetAtTime(b.f,t,.05);f.Q.setTargetAtTime(b.q,t,.05);f.gain.setTargetAtTime(S.eqOn?b.gain:0,t,.05)});
+}
+const gcls=g=>g>.5?'pos':g<-.5?'neg':'sub',sg=g=>(g>0?'+':'')+g.toFixed(1);
+const msgCut={'Sub-Bass':'ซับล้นเกินเป้า ลดกันเสียงครางและเซฟลำโพง','Bass / Punch':'เบสหนาเกินไป เสียงทึบ ควร Cut ให้กระชับ','Low-Mid / Mud':'เสียงบวม/อู้ ควร Cut ให้ใสสะอาด','Mid / Body':'กลางแข็ง/ขึ้นจมูก ลดเล็กน้อยให้นุ่มขึ้น','Presence':'แหลมจัดบาดหู ลดเพื่อลดล้าหูและกันไมค์หอน','Air':'ปลายแหลมจ้า/ซิบมาก ลด High Shelf เล็กน้อย'};
+const msgBoost={'Sub-Bass':'ซับยังบาง เพิ่ม Low Shelf','Bass / Punch':'Punch น้อย เพิ่มให้เบสแน่น','Low-Mid / Mud':'เนื้อเสียงบาง เพิ่มความอบอุ่นเล็กน้อย','Mid / Body':'เสียงร้อง/ดนตรีหลักจม เพิ่มให้มีตัวตน','Presence':'ขาดความพุ่ง เพิ่ม Presence ให้คมชัด','Air':'ปลายทึบ เติม High Shelf ให้โปร่ง'};
+function render(){
+ $('t6').innerHTML=S.peq6.map(b=>`<div class="card"><div class="row sp" style="margin-bottom:8px"><b style="border-left:4px solid ${b.c};padding-left:6px">${b.num}. ${b.name}</b><span class="sm">${b.gain>.5?'BOOST':b.gain<-.5?'CUT':'FLAT'}</span></div>
+ <div class="mono row sp" style="font-size:13px"><span class="pos" style="color:var(--cy)">${fmt(b.f)}</span><b class="${gcls(b.gain)}">${sg(b.gain)} dB</b><span>Q ${b.q} <small style="color:var(--bl)">${b.t}</small></span></div></div>`).join('');
+ $('hpf').innerHTML=`LOW CUT (HPF): <b style="color:var(--a)">${S.hpf} Hz (ON)</b> <span class="sm">กันลำโพงกระพือ เพิ่ม Headroom</span>`;
+ $('q4').innerHTML=S.peq4.map(b=>`<div class="card mono"><b style="color:${b.c}">${b.l}</b> <span class="sm">${b.t}</span><div class="row sp" style="margin-top:6px"><span>${fmt(b.f)}</span><b class="${gcls(b.gain)}">${sg(b.gain)} dB</b><span>Q ${b.q}</span></div></div>`).join('');
+ $('geq').innerHTML=S.geq.map((g,i)=>{const h=clamp(Math.abs(g)/12*50,0,50),c=g>.5?'#34d399':g<-.5?'#fb7185':'#475569';
+  return `<div class="gc"><span style="color:${c}">${g>0?'+':''}${g}</span><div class="gt"><b></b><i style="background:${c};${g>=0?'bottom':'top'}:50%;height:${h}%"></i></div><span class="sub">${L[i]}</span></div>`}).join('');
+ const tips=[];
+ if(S.live)S.peq6.forEach(b=>{if(b.gain<=-2)tips.push(`<li><b class="neg">▼ ลด ${fmt(b.f)} (${b.gain.toFixed(1)} dB):</b> ${msgCut[b.name]}</li>`);else if(b.gain>=2)tips.push(`<li><b class="pos">▲ เพิ่ม ${fmt(b.f)} (+${b.gain.toFixed(1)} dB):</b> ${msgBoost[b.name]}</li>`)});
+ if(!tips.length)P[S.prof].tips.forEach(t=>tips.push(`<li><b style="color:var(--cy)">•</b> ${t}</li>`));
+ if(S.mic!=='flat')tips.unshift(`<li style="color:var(--a)">★ โหมดชดเชยไมค์: จำกัดการบูสต์ต่ำกว่า ${S.mic==='dji'?50:80}Hz แล้ว (ปิด Noise Cancelling / Low Cut ที่ตัวไมค์)</li>`);
+ if(S.live&&S.n<300)tips.push(`<li class="sub">เก็บข้อมูลได้ ${Math.round(S.n/30)} วินาที ยิ่งเล่นนานค่ายิ่งนิ่ง (แนะนำ 15 วินาทีขึ้นไปด้วยเพลงจริงหรือ Pink Noise)</li>`);
+ $('diag').innerHTML=tips.join('');
+}
+function delayCalc(){
+ const d=Math.max(0,parseFloat($('dist').value)||0),t=clamp(parseFloat($('temp').value)||28,-10,55),v=331.3+.606*t;
+ $('dms').textContent=(d/v*1000).toFixed(1)+' ms';$('dsp').textContent='ความเร็วเสียง '+v.toFixed(1)+' m/s';save();
+}
+
+/* ---- Offline ZIP (STORE) for GitHub → APK ---- */
+function makeZip(files){
+ const tbl=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;tbl[n]=c>>>0}
+ const crc=u=>{let c=-1;for(let i=0;i<u.length;i++)c=tbl[(c^u[i])&255]^(c>>>8);return(c^-1)>>>0};
+ const en=new TextEncoder(),loc=[],cen=[];let off=0;
+ for(const f of files){
+  const nb=en.encode(f.name),db=en.encode(f.content),cc=crc(db);
+  const lh=new Uint8Array(30+nb.length),lv=new DataView(lh.buffer);
+  lv.setUint32(0,0x04034B50,true);lv.setUint16(4,20,true);lv.setUint16(6,0x0800,true);lv.setUint32(14,cc,true);lv.setUint32(18,db.length,true);lv.setUint32(22,db.length,true);lv.setUint16(26,nb.length,true);lh.set(nb,30);
+  const ch=new Uint8Array(46+nb.length),cv2=new DataView(ch.buffer);
+  cv2.setUint32(0,0x02014B50,true);cv2.setUint16(4,20,true);cv2.setUint16(6,20,true);cv2.setUint16(8,0x0800,true);cv2.setUint32(16,cc,true);cv2.setUint32(20,db.length,true);cv2.setUint32(24,db.length,true);cv2.setUint16(28,nb.length,true);cv2.setUint32(42,off,true);ch.set(nb,46);
+  loc.push(lh,db);cen.push(ch);off+=lh.length+db.length;
+ }
+ const cs=cen.reduce((s,p)=>s+p.length,0),e=new Uint8Array(22),ev=new DataView(e.buffer);
+ ev.setUint32(0,0x06054B50,true);ev.setUint16(8,files.length,true);ev.setUint16(10,files.length,true);ev.setUint32(12,cs,true);ev.setUint32(16,off,true);
+ return new Blob([...loc,...cen,e],{type:'application/zip'});
+}
+function exportZip(){
+ try{
+  const cl=document.documentElement.cloneNode(true);
+  ['t6','q4','geq','diag','zones','prof','toast'].forEach(id=>{const n=cl.querySelector('#'+id);if(n)n.innerHTML=''});
+  const html='<!DOCTYPE html>\n'+cl.outerHTML;
+  const yml=`name: Build MR16 RTA Android APK
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: npm install
+      - name: Generate Android project
+        run: |
+          npx cap add android
+          npx cap sync android
+      - name: Add microphone permissions
+        run: |
+          sed -i 's|<application|<uses-permission android:name="android.permission.RECORD_AUDIO" />\\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\\n    <application|' android/app/src/main/AndroidManifest.xml
+      - name: Build debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MR16-RTA-Analyzer-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+`;
+  const blob=makeZip([
+   {name:'package.json',content:JSON.stringify({name:'mr16-rta-analyzer',version:'2.0.0',private:true,dependencies:{'@capacitor/core':'^6.1.2'},devDependencies:{'@capacitor/android':'^6.1.2','@capacitor/cli':'^6.1.2'}},null,2)+'\n'},
+   {name:'capacitor.config.json',content:JSON.stringify({appId:'com.chaplu.mr16rta',appName:'MR16 RTA Analyzer',webDir:'www',server:{androidScheme:'https'}},null,2)+'\n'},
+   {name:'.github/workflows/build-apk.yml',content:yml},
+   {name:'www/index.html',content:html},
+   {name:'README.md',content:'# MR16 RTA Analyzer\n\n1. สร้าง Repository ใหม่บน GitHub แล้วอัปโหลดไฟล์ทั้งหมด (รวมโฟลเดอร์ .github)\n2. แท็บ Actions รอ Build สำเร็จ\n3. โหลด Artifact `MR16-RTA-Analyzer-APK` แล้วติดตั้ง app-debug.apk\n'}]);
+  const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='mr16-rta-github-apk.zip';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),3000);
+  toast('ดาวน์โหลด ZIP แล้ว');
+ }catch(e){toast('สร้าง ZIP ไม่สำเร็จ')}
+}
+
+/* ---- UI wiring ---- */
+function renderProfiles(){
+ $('prof').innerHTML='';Object.entries(P).forEach(([id,p])=>{const b=document.createElement('button');b.textContent=p.n;b.className=id===S.prof?'on':'';
+  b.onclick=()=>{S.prof=id;save();renderProfiles();recalc(S.live)};$('prof').appendChild(b)});
+ $('pdesc').textContent=P[S.prof].d;
+}
+function init(){
+ load();$('micmode').value=S.mic;$('splw').value=S.spl.w;$('spllim').value=S.spl.lim;$('fbsens').value=String(S.fbs);$('smooth').value=String(S.smooth);if(![...$('smooth').options].some(o=>+o.value===S.smooth))S.smooth=.82;
+ $('zones').innerHTML=Z.map((z,i)=>`<div class="card"><div class="row sp sm"><b style="color:${z.c}">${z.n}</b><span id="z${i}" class="mono">-∞</span></div><div style="height:6px;background:#1e293b;border-radius:9px;margin-top:5px;overflow:hidden"><div id="zb${i}" style="height:100%;width:0;background:${z.c}"></div></div></div>`).join('');
+ renderProfiles();recalc(false);delayCalc();resize();
+ $('file').onchange=e=>{loadFile(e.target.files[0]);e.target.value=''};
+ const dz=document.body;dz.ondragover=e=>e.preventDefault();dz.ondrop=e=>{e.preventDefault();loadFile(e.dataTransfer.files[0])};
+ $('mic').onclick=toggleMic;$('demo').onclick=toggleDemo;$('zip').onclick=exportZip;
+ const m=$('media');
+ m.onerror=()=>toast('เล่นไฟล์นี้ไม่ได้ (รูปแบบไม่รองรับ)');
+ m.onplay=()=>{S.playing=true;requestWake()};m.onpause=()=>{S.playing=false};
+ m.onended=()=>{S.playing=false};
+ m.ontimeupdate=()=>{const d=m.duration||0;$('ct').textContent=ft(m.currentTime);$('dt').textContent=ft(d);if(d>0)$('seek').value=m.currentTime/d*100};
+ $('seek').oninput=()=>{const d=m.duration||0;if(d>0)m.currentTime=$('seek').value/100*d};
+ $('pp').onclick=()=>{if(S.type!=='file')return;initAudio();m.paused?m.play():m.pause()};
+ $('stop').onclick=()=>{if(S.type!=='file')return;m.pause();m.currentTime=0};
+ $('loop').onclick=()=>{m.loop=!m.loop;$('loop').classList.toggle('on',m.loop)};
+ $('eq').onclick=()=>{if(S.type==='mic'){toast('โหมดไมค์ปิดเสียงออกลำโพงเพื่อกันหอน');return}
+  S.eqOn=!S.eqOn;applyEQ();$('eq').classList.toggle('on',S.eqOn);$('eqs').textContent=S.eqOn?'ON (MR16)':'BYPASS'};
+ $('smooth').onchange=e=>{S.smooth=+e.target.value;if(S.an)S.an.smoothingTimeConstant=S.smooth;save()};
+ $('micmode').onchange=e=>{S.mic=e.target.value;save();recalc(S.live)};
+ $('reset').onclick=()=>{resetAvg();recalc(false);toast('รีเซ็ตค่าเฉลี่ยแล้ว')};
+ $('analyze').onclick=()=>{if(S.n<90){toast('เก็บข้อมูลยังไม่พอ เปิดเสียงอย่างน้อย 5 วินาทีแล้วลองใหม่');recalc(false);return}recalc(true);toast('คำนวณค่า EQ เรียบร้อย')};
+ document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.tp').forEach(x=>x.classList.add('hid'));$(b.dataset.t).classList.remove('hid')});
+ $('dist').oninput=$('temp').oninput=delayCalc;
+ $('splw').onchange=e=>{const p=S.spl;p.w=e.target.value;p.off=0;p.cal=false;p.max=-200;p.ls=0;p.ln=0;p.raw=undefined;save();toast('เปลี่ยนการถ่วงน้ำหนักแล้ว ต้องสอบเทียบใหม่')};
+ $('spllim').oninput=e=>{const v=parseFloat(e.target.value);if(v>=60&&v<=130){S.spl.lim=v;save()}};
+ $('splrst').onclick=()=>{const p=S.spl;p.max=-200;p.ls=0;p.ln=0;toast('รีเซ็ต Leq/Max แล้ว')};
+ $('splcal').onclick=()=>{const r=parseFloat($('splref').value),p=S.spl;
+  if(!S.playing||p.raw===undefined||p.raw<-100||!isFinite(r)){toast('ต้องมีสัญญาณเสียงเข้าก่อน แล้วค่อยสอบเทียบ');return}
+  p.off=r-p.raw;p.cal=true;p.max=-200;p.ls=0;p.ln=0;save();toast('สอบเทียบแล้ว: ปรับ '+(p.off>=0?'+':'')+p.off.toFixed(1)+' dB')};
+ $('fbsens').onchange=e=>{S.fbs=+e.target.value;save()};
+ $('fbclr').onclick=()=>{S.fbLog={};S.fbAct=[];S.fbc&&S.fbc.fill(0)};
+ $('copy').onclick=async()=>{
+  let t=`=== Midas MR16 EQ (${P[S.prof].n}) ===\nHPF: ${S.hpf}Hz\n`+S.peq6.map(b=>`B${b.num} ${b.t}: ${fmt(b.f)} | ${sg(b.gain)}dB | Q=${b.q}`).join('\n')+'\n\n[GEQ31]\n'+L.map((l,i)=>`${l}:${S.geq[i]>0?'+':''}${S.geq[i]}`).join(', ');
+  try{await navigator.clipboard.writeText(t);toast('คัดลอกแล้ว')}catch(e){const a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;opacity:0';document.body.appendChild(a);a.select();try{document.execCommand('copy');toast('คัดลอกแล้ว')}catch(_){toast('คัดลอกไม่สำเร็จ')}a.remove()}};
+ const hv=(cx)=>{const r=cv.getBoundingClientRect(),x=cx-r.left,pl=34,pw=r.width-pl-8;S.hover=x>=pl&&x<=r.width-8?clamp(Math.floor((x-pl)/pw*31),0,30):-1};
+ cv.onmousemove=e=>hv(e.clientX);cv.onmouseleave=()=>S.hover=-1;
+ cv.addEventListener('touchstart',e=>hv(e.touches[0].clientX),{passive:true});cv.addEventListener('touchmove',e=>hv(e.touches[0].clientX),{passive:true});
+ cv.addEventListener('touchend',()=>setTimeout(()=>S.hover=-1,1500));
+ if('ResizeObserver' in window)new ResizeObserver(resize).observe(cv);else window.addEventListener('resize',resize);
+ window.addEventListener('pagehide',()=>{stopSource();S.ctx&&S.ctx.close().catch(()=>{})});
+ loop();
+}
+window.addEventListener('error',()=>toast('เกิดข้อผิดพลาดบางอย่าง ลองรีเฟรชหน้า'));
+init();
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+{
+  "appId": "com.chaplu.mr16rta",
+  "appName": "MR16 RTA Analyzer",
+  "webDir": "www",
+  "server": { "androidScheme": "https" }
+}
