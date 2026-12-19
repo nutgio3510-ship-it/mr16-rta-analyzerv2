@@ -70,9 +70,9 @@ ul{list-style:none;display:grid;gap:7px;font-size:13px;line-height:1.5}
 
 <section class="p">
   <div class="row sp"><h2>SPL Meter & สอบเทียบ</h2><span id="splu" class="sm mono"></span></div>
-  <div class="g"><div class="card"><div class="sm">ตอนนี้</div><div id="splv" class="mono" style="font-size:30px;color:var(--cy)">--</div></div>
-   <div class="card"><div class="sm">Leq (เฉลี่ยพลังงาน)</div><div id="splq" class="mono" style="font-size:22px">--</div></div>
-   <div class="card"><div class="sm">Max</div><div id="splm" class="mono" style="font-size:22px">--</div></div></div>
+  <div class="g" style="grid-template-columns:repeat(3,1fr)"><div class="card"><div class="sm">ตอนนี้</div><div id="splv" class="mono" style="font-size:26px;color:var(--cy)">--</div></div>
+   <div class="card"><div class="sm">Leq (เฉลี่ย)</div><div id="splq" class="mono" style="font-size:26px">--</div></div>
+   <div class="card"><div class="sm">Max</div><div id="splm" class="mono" style="font-size:26px">--</div></div></div>
   <div class="row" style="margin-top:8px">
    <select id="splw"><option value="A">A-weighted</option><option value="Z">Z (flat)</option></select>
    <input id="splref" type="number" value="85" min="40" max="130" style="width:80px" aria-label="ค่าอ้างอิง dB"><button id="splcal">สอบเทียบ</button>
@@ -151,7 +151,7 @@ function stopSource(){
  if(S.cleanup){try{S.cleanup()}catch(e){}S.cleanup=null}
  if(S.node){try{S.node.disconnect()}catch(e){}S.node=null}
  const m=$('media');if(!m.paused)m.pause();
- releaseWake();S.playing=false;S.mon&&(S.mon.gain.value=1);
+ releaseWake();S.playing=false;$('fname').textContent='เลือกไฟล์เสียง/วิดีโอ หรือใช้ไมค์ / เสียงทดสอบ';$('peak').textContent='Peak: --';S.mon&&(S.mon.gain.value=1);
  ['mic','demo'].forEach(i=>$(i).classList.remove('rec'));
 }
 function setSrc(type,label,badge){S.type=type;S.playing=true;resetAvg();$('src').textContent=badge;$('fname').textContent=label;requestWake()}
@@ -416,7 +416,7 @@ function renderProfiles(){
  $('pdesc').textContent=P[S.prof].d;
 }
 function init(){
- load();$('micmode').value=S.mic;$('splw').value=S.spl.w;$('spllim').value=S.spl.lim;$('fbsens').value=String(S.fbs);$('smooth').value=String(S.smooth);if(![...$('smooth').options].some(o=>+o.value===S.smooth))S.smooth=.82;
+ load();$('micmode').value=S.mic;$('splw').value=S.spl.w;$('spllim').value=S.spl.lim;$('fbsens').value=String(S.fbs);const so=[...$('smooth').options].find(o=>+o.value===S.smooth);if(so)so.selected=true;else{S.smooth=.82;$('smooth').value='.82'}
  $('zones').innerHTML=Z.map((z,i)=>`<div class="card"><div class="row sp sm"><b style="color:${z.c}">${z.n}</b><span id="z${i}" class="mono">-∞</span></div><div style="height:6px;background:#1e293b;border-radius:9px;margin-top:5px;overflow:hidden"><div id="zb${i}" style="height:100%;width:0;background:${z.c}"></div></div></div>`).join('');
  renderProfiles();recalc(false);delayCalc();resize();
  $('file').onchange=e=>{loadFile(e.target.files[0]);e.target.value=''};
